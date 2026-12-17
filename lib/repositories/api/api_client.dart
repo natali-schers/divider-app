@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 
@@ -35,12 +37,41 @@ class ApiClient {
     throw Exception(messageFrom(response, fallback: fallback));
   }
 
-  /// Usa o corpo da resposta como mensagem quando a API devolve texto simples
-  /// (ex.: BadRequest("...")). Respostas vazias ou em JSON (ProblemDetails)
-  /// caem no [fallback].
   static String messageFrom(http.Response response, {required String fallback}) {
-    final body = response.body.trim();
-    final isPlainText = body.isNotEmpty && !body.startsWith('{');
-    return isPlainText ? body : fallback;
+    final body = utf8.decode(response.bodyBytes, allowMalformed: true).trim();
+    if (body.isEmpty) return fallback;
+
+    if (!body.startsWith('{')) return body;
+
+    try {
+      final json = jsonDecode(body);
+      if (json is! Map<String, dynamic>) return fallback;
+
+      return _firstValidationError(json['errors']) ??
+          _nonEmptyString(json['detail']) ??
+          fallback;
+    } on FormatException {
+      return fallback;
+    }
+  }
+
+  static String? _firstValidationError(Object? errors) {
+    if (errors is! Map) return null;
+
+    for (final messages in errors.values) {
+      if (messages is List) {
+        for (final message in messages) {
+          final text = _nonEmptyString(message);
+          if (text != null) return text;
+        }
+      }
+    }
+    return null;
+  }
+
+  static String? _nonEmptyString(Object? value) {
+    if (value is! String) return null;
+    final text = value.trim();
+    return text.isEmpty ? null : text;
   }
 }
