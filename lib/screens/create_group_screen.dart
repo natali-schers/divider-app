@@ -6,6 +6,8 @@ import '../models/group.dart';
 import '../models/load_status.dart';
 import '../models/member.dart';
 import '../providers/group_provider.dart';
+import '../validation/validation_limits.dart';
+import '../validation/validators.dart';
 
 class CreateGroupScreen extends StatefulWidget {
   const CreateGroupScreen({super.key});
@@ -15,13 +17,12 @@ class CreateGroupScreen extends StatefulWidget {
 }
 
 class _CreateGroupScreenState extends State<CreateGroupScreen> {
-  static final _emailRegex = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
-
   final _groupNameController = TextEditingController();
   final _memberEmailController = TextEditingController();
   final _memberEmailFocus = FocusNode();
   final List<String> _memberEmails = [];
   String? _emailError;
+  String? _groupNameError;
 
   @override
   void dispose() {
@@ -35,14 +36,16 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
     final email = _memberEmailController.text.trim();
     if (email.isEmpty) return;
 
-    if (!_emailRegex.hasMatch(email)) {
-      setState(() => _emailError = 'Informe um email válido');
+    final error = Validators.email(email);
+    if (error != null) {
+      setState(() => _emailError = error);
       _memberEmailFocus.requestFocus();
       return;
     }
 
-    final alreadyAdded =
-        _memberEmails.any((e) => e.toLowerCase() == email.toLowerCase());
+    final alreadyAdded = _memberEmails.any(
+      (e) => e.toLowerCase() == email.toLowerCase(),
+    );
     if (alreadyAdded) {
       setState(() => _emailError = 'Esse email já foi adicionado');
       _memberEmailFocus.requestFocus();
@@ -64,11 +67,13 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
   Future<void> _saveGroup() async {
     final groupName = _groupNameController.text.trim();
 
-    if (groupName.isEmpty || _memberEmails.isEmpty) {
+    final groupNameError = Validators.groupName(groupName);
+    setState(() => _groupNameError = groupNameError);
+    if (groupNameError != null) return;
+
+    if (_memberEmails.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Informe um nome de grupo e ao menos 1 membro.'),
-        ),
+        const SnackBar(content: Text('Informe ao menos 1 membro convidado.')),
       );
       return;
     }
@@ -126,8 +131,16 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
                         controller: _groupNameController,
                         textCapitalization: TextCapitalization.sentences,
                         textInputAction: TextInputAction.next,
-                        decoration: const InputDecoration(
+                        maxLength: ValidationLimits.groupNameMaxLength,
+                        onChanged: (_) {
+                          if (_groupNameError != null) {
+                            setState(() => _groupNameError = null);
+                          }
+                        },
+                        decoration: InputDecoration(
                           labelText: 'Nome do grupo',
+                          counterText: '',
+                          errorText: _groupNameError,
                         ),
                       ),
                       const SizedBox(height: 32),
@@ -170,6 +183,7 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
                               focusNode: _memberEmailFocus,
                               keyboardType: TextInputType.emailAddress,
                               textInputAction: TextInputAction.done,
+                              maxLength: ValidationLimits.emailMaxLength,
                               onChanged: (_) {
                                 if (_emailError != null) {
                                   setState(() => _emailError = null);
@@ -178,6 +192,7 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
                               onSubmitted: (_) => _addMember(),
                               decoration: InputDecoration(
                                 labelText: 'Email do membro',
+                                counterText: '',
                                 errorText: _emailError,
                               ),
                             ),
