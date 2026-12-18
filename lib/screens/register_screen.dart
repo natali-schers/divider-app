@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import '../providers/auth_provider.dart';
+import '../validation/validation_limits.dart';
+import '../validation/validators.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -15,6 +17,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _obscureText = true;
+  String? _nameError;
+  String? _emailError;
+  String? _passwordError;
 
   @override
   void dispose() {
@@ -27,9 +32,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
   Future<void> _submit() async {
     final authProvider = context.read<AuthProvider>();
 
-    if (_nameController.text.trim().isEmpty ||
-        _emailController.text.trim().isEmpty ||
-        _passwordController.text.isEmpty) {
+    setState(() {
+      _nameError = Validators.userName(_nameController.text);
+      _emailError = Validators.email(_emailController.text);
+      _passwordError = Validators.password(_passwordController.text);
+    });
+
+    if (_nameError != null || _emailError != null || _passwordError != null) {
       authProvider.clearError();
       return;
     }
@@ -54,7 +63,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
         scrolledUnderElevation: 0,
       ),
       body: SafeArea(
-        child: Consumer<AuthProvider> (
+        child: Consumer<AuthProvider>(
           builder: (context, authProvider, child) {
             return Column(
               children: [
@@ -84,8 +93,16 @@ class _RegisterScreenState extends State<RegisterScreen> {
                               controller: _nameController,
                               textCapitalization: TextCapitalization.words,
                               textInputAction: TextInputAction.next,
-                              decoration: const InputDecoration(
+                              maxLength: ValidationLimits.userNameMaxLength,
+                              onChanged: (_) {
+                                if (_nameError != null) {
+                                  setState(() => _nameError = null);
+                                }
+                              },
+                              decoration: InputDecoration(
                                 labelText: 'Nome',
+                                counterText: '',
+                                errorText: _nameError,
                               ),
                             ),
                             const SizedBox(height: 16),
@@ -93,8 +110,16 @@ class _RegisterScreenState extends State<RegisterScreen> {
                               controller: _emailController,
                               keyboardType: TextInputType.emailAddress,
                               textInputAction: TextInputAction.next,
-                              decoration: const InputDecoration(
+                              maxLength: ValidationLimits.emailMaxLength,
+                              onChanged: (_) {
+                                if (_emailError != null) {
+                                  setState(() => _emailError = null);
+                                }
+                              },
+                              decoration: InputDecoration(
                                 labelText: 'Email',
+                                counterText: '',
+                                errorText: _emailError,
                               ),
                             ),
                             const SizedBox(height: 16),
@@ -102,9 +127,18 @@ class _RegisterScreenState extends State<RegisterScreen> {
                               controller: _passwordController,
                               obscureText: _obscureText,
                               textInputAction: TextInputAction.done,
+                              maxLength: ValidationLimits.passwordMaxLength,
+                              onChanged: (_) {
+                                if (_passwordError != null) {
+                                  setState(() => _passwordError = null);
+                                }
+                              },
                               onSubmitted: (_) => _submit(),
                               decoration: InputDecoration(
-                                labelText: 'Senha (mín. 6 caracteres)',
+                                labelText:
+                                    'Senha (mín. ${ValidationLimits.passwordMinLength} caracteres)',
+                                counterText: '',
+                                errorText: _passwordError,
                                 suffixIcon: IconButton(
                                   icon: Icon(
                                     _obscureText

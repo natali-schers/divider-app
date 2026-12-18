@@ -9,6 +9,8 @@ import '../models/expense_split.dart';
 import '../models/group.dart';
 import '../models/member.dart';
 import '../models/split_type.dart';
+import '../validation/validation_limits.dart';
+import '../validation/validators.dart';
 
 class AddExpenseScreen extends StatefulWidget {
   final Group group;
@@ -24,6 +26,8 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
   final _amountController = TextEditingController();
   final _amountFocus = FocusNode();
   Member? _selectedPayer;
+  String? _descriptionError;
+  String? _amountError;
 
   @override
   void dispose() {
@@ -35,20 +39,21 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
 
   Future<void> _saveExpense() async {
     final description = _descriptionController.text.trim();
-    final amountText = _amountController.text.trim().replaceAll(',', '.');
-    final amount = double.tryParse(amountText);
 
-    if (description.isEmpty ||
-        amount == null ||
-        amount <= 0 ||
-        _selectedPayer == null) {
+    setState(() {
+      _descriptionError = Validators.expenseDescription(description);
+      _amountError = Validators.expenseAmount(_amountController.text);
+    });
+    if (_descriptionError != null || _amountError != null) return;
+
+    if (_selectedPayer == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Preencha descrição, valor válido e quem pagou.'),
-        ),
+        const SnackBar(content: Text('Escolha quem pagou a despesa.')),
       );
       return;
     }
+
+    final amount = Validators.parseAmount(_amountController.text)!;
 
     final members = widget.group.members;
     final splitAmount = amount / members.length;
@@ -114,9 +119,17 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                         controller: _descriptionController,
                         textCapitalization: TextCapitalization.sentences,
                         textInputAction: TextInputAction.next,
+                        maxLength: ValidationLimits.expenseDescriptionMaxLength,
+                        onChanged: (_) {
+                          if (_descriptionError != null) {
+                            setState(() => _descriptionError = null);
+                          }
+                        },
                         onSubmitted: (_) => _amountFocus.requestFocus(),
-                        decoration: const InputDecoration(
+                        decoration: InputDecoration(
                           labelText: 'Descrição',
+                          counterText: '',
+                          errorText: _descriptionError,
                         ),
                       ),
                       const SizedBox(height: 16),
@@ -126,9 +139,15 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                         keyboardType: const TextInputType.numberWithOptions(
                           decimal: true,
                         ),
-                        decoration: const InputDecoration(
+                        onChanged: (_) {
+                          if (_amountError != null) {
+                            setState(() => _amountError = null);
+                          }
+                        },
+                        decoration: InputDecoration(
                           labelText: 'Valor',
                           prefixText: 'R\$ ',
+                          errorText: _amountError,
                         ),
                       ),
                       const SizedBox(height: 32),
@@ -141,7 +160,8 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                       const SizedBox(height: 12),
                       for (var i = 0; i < members.length; i++) ...[
                         _PayerCard(
-                          name: members[i].user?.name ??
+                          name:
+                              members[i].user?.name ??
                               members[i].inviteEmail ??
                               'Membro desconhecido',
                           selected: _selectedPayer?.id == members[i].id,
@@ -265,10 +285,12 @@ class _PayerCard extends StatelessWidget {
             children: [
               CircleAvatar(
                 radius: 20,
-                backgroundColor:
-                    selected ? scheme.primary : scheme.primaryContainer,
-                foregroundColor:
-                    selected ? scheme.onPrimary : scheme.onPrimaryContainer,
+                backgroundColor: selected
+                    ? scheme.primary
+                    : scheme.primaryContainer,
+                foregroundColor: selected
+                    ? scheme.onPrimary
+                    : scheme.onPrimaryContainer,
                 child: Text(
                   initial,
                   style: const TextStyle(fontWeight: FontWeight.bold),
