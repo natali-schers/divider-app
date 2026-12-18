@@ -106,7 +106,15 @@ void main() {
 
     test('recusa valor vazio ou que não é número', () {
       expect(Validators.expenseAmount(' '), 'Informe o valor.');
-      for (final value in ['abc', '-5', '1.000,50', '12,', ',5']) {
+      for (final value in [
+        'abc',
+        '-5',
+        '12,',
+        ',5',
+        '1.00,50',
+        '1.000.5',
+        '1,000.50',
+      ]) {
         expect(
           Validators.expenseAmount(value),
           'Informe um valor válido.',
@@ -120,6 +128,16 @@ void main() {
         Validators.expenseAmount('10,999'),
         'O valor deve ter no máximo 2 casas decimais.',
       );
+      expect(
+        Validators.expenseAmount('1.000,999'),
+        'O valor deve ter no máximo 2 casas decimais.',
+      );
+    });
+
+    test('aceita separador de milhar no formato brasileiro', () {
+      for (final value in ['1.000', '1.000,50', '12.345,6', '1.000.000']) {
+        expect(Validators.expenseAmount(value), isNull, reason: value);
+      }
     });
 
     test('recusa valor fora do intervalo', () {
@@ -128,11 +146,25 @@ void main() {
       expect(Validators.expenseAmount('0'), message);
       expect(Validators.expenseAmount('0,00'), message);
       expect(Validators.expenseAmount('1000000,01'), message);
+      expect(Validators.expenseAmount('1.000.000,01'), message);
     });
   });
 
-  test('parseAmount aceita vírgula como separador decimal', () {
-    expect(Validators.parseAmount('12,50'), 12.5);
-    expect(Validators.parseAmount('abc'), isNull);
+  group('parseAmount', () {
+    test('aceita vírgula ou ponto como separador decimal', () {
+      expect(Validators.parseAmount('12,50'), 12.5);
+      expect(Validators.parseAmount('12.50'), 12.5);
+    });
+
+    test('lê pontos agrupando de 3 em 3 como milhar', () {
+      expect(Validators.parseAmount('1.000'), 1000);
+      expect(Validators.parseAmount('1.234,56'), 1234.56);
+      expect(Validators.parseAmount('1.000.000'), 1000000);
+    });
+
+    test('devolve null para valor inválido', () {
+      expect(Validators.parseAmount('abc'), isNull);
+      expect(Validators.parseAmount('1,000.50'), isNull);
+    });
   });
 }

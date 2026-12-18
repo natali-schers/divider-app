@@ -4,7 +4,14 @@ import 'validation_limits.dart';
 /// ou `null` quando o valor é válido. As mensagens seguem as da API.
 abstract final class Validators {
   static final _emailRegex = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
-  static final _amountRegex = RegExp(r'^\d+([.,]\d+)?$');
+
+  /// Número com pontos separando os milhares (ex.: "1.000" ou "1.234,56").
+  static final _amountWithThousandsRegex = RegExp(
+    r'^\d{1,3}(\.\d{3})+(,\d+)?$',
+  );
+
+  /// Número sem separador de milhar (ex.: "1000", "12,50" ou "12.50").
+  static final _plainAmountRegex = RegExp(r'^\d+([.,]\d+)?$');
 
   static String? userName(String value) {
     final name = value.trim();
@@ -63,16 +70,17 @@ abstract final class Validators {
   static String? expenseAmount(String value) {
     final text = value.trim();
     if (text.isEmpty) return 'Informe o valor.';
-    if (!_amountRegex.hasMatch(text)) return 'Informe um valor válido.';
+    final normalized = _normalizeAmount(text);
+    if (normalized == null) return 'Informe um valor válido.';
 
-    final parts = text.split(RegExp('[.,]'));
+    final parts = normalized.split('.');
     if (parts.length == 2 &&
         parts[1].length > ValidationLimits.amountDecimalPlaces) {
       return 'O valor deve ter no máximo '
           '${ValidationLimits.amountDecimalPlaces} casas decimais.';
     }
 
-    final amount = parseAmount(text)!;
+    final amount = double.parse(normalized);
     if (amount < ValidationLimits.expenseAmountMin ||
         amount > ValidationLimits.expenseAmountMax) {
       return 'O valor deve ser maior que zero e de no máximo 1.000.000.';
@@ -80,9 +88,26 @@ abstract final class Validators {
     return null;
   }
 
-  /// Converte o texto digitado em valor, aceitando vírgula ou ponto
-  /// como separador decimal (ex.: "12,50" ou "12.50").
+  /// Converte o texto digitado em valor. Aceita o formato brasileiro
+  /// ("1.234,56"), vírgula ou ponto como decimal ("12,50" ou "12.50").
+  /// Devolve `null` se o texto não for um valor válido.
   static double? parseAmount(String value) {
-    return double.tryParse(value.trim().replaceAll(',', '.'));
+    final normalized = _normalizeAmount(value.trim());
+    return normalized == null ? null : double.parse(normalized);
+  }
+
+  /// Deixa o valor no formato "1234.56", ou devolve `null` se for inválido.
+  ///
+  /// Pontos agrupando de 3 em 3 dígitos são lidos como milhar ("1.000" é mil);
+  /// nos outros casos, o ponto é decimal ("12.50"), para quem digita num
+  /// teclado que só tem ponto.
+  static String? _normalizeAmount(String text) {
+    if (_amountWithThousandsRegex.hasMatch(text)) {
+      return text.replaceAll('.', '').replaceAll(',', '.');
+    }
+    if (_plainAmountRegex.hasMatch(text)) {
+      return text.replaceAll(',', '.');
+    }
+    return null;
   }
 }
